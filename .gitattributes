@@ -1,0 +1,3 @@
+# Same bytes on every OS: DVC hashes files byte by byte, so Windows line endings
+# (CRLF) would make unchanged code look modified and re-run pipeline stages.
+* text=auto eol=lf

@@ -46,7 +46,8 @@ def main() -> None:
 
     # metrics.json is a DVC "metrics" output, kept in Git and compared between commits.
     REPORTS_DIR.mkdir(exist_ok=True)
-    (REPORTS_DIR / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n")
+    # newline="\n": the same bytes (and the same DVC hash) on every OS.
+    (REPORTS_DIR / "metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", newline="\n")
     print("evaluate:", ", ".join(f"{k}={v}" for k, v in metrics.items()))
 
     # The quality gate: a non-zero exit code fails "dvc repro", the CI job and the merge.

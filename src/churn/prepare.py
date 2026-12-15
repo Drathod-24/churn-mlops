@@ -44,8 +44,9 @@ def main() -> None:
     # These two files are the declared outputs of the "prepare" stage in dvc.yaml.
     out = Path(params["data"]["processed_dir"])
     out.mkdir(parents=True, exist_ok=True)
-    train.to_csv(out / "train.csv", index=False)  # index=False: no spurious column
-    test.to_csv(out / "test.csv", index=False)
+    # index=False: no spurious column; lineterminator="\n": the same bytes on every OS.
+    train.to_csv(out / "train.csv", index=False, lineterminator="\n")
+    test.to_csv(out / "test.csv", index=False, lineterminator="\n")
     # One summary line: what DVC and CI show in their logs.
     print(f"prepare: {len(raw)} raw rows, train {len(train)}, test {len(test)}")
 
