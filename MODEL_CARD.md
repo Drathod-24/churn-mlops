@@ -1,11 +1,14 @@
-# Model card: churn-classifier v2
+# Model card: churn-classifier v3
 
 ## Model details
 Logistic regression (`C=1.0`) in a scikit-learn pipeline: ratio features, scaling of the
 numeric columns, one-hot encoding of `contract`, `payment_method` and `internet_service`.
-Trained on 2026-12-16. MLflow run `d1bb1b1266b24f86b417e9f16fc15dd9`, Git commit `f4f47ea`.
-Registry: `churn-classifier` version 2, alias `@champion` (replaced version 1, a random
-forest, test ROC AUC 0.8428). Exported for serving to `models/champion/` with `make export`.
+Trained on 2026-12-16 on data-v2. MLflow run `afcb422db17b4c94b34ad3b93522b49c`, Git commit
+`c2775fd` (tag `data-v2`). Registry: `churn-classifier` version 3, alias `@champion`. It
+replaced version 2 (same algorithm, trained on data-v1) after the drift report of week 8
+recommended retraining. Exported for serving to `models/champion/` with `make export`.
+Rollback: `uv run python -m churn.registry alias champion 2`, then `make export` and
+`docker compose up --build -d api` (rehearsed: 28 s).
 
 ## Intended use
 Rank existing residential customers of TelcoNova by their risk of cancelling in the next
@@ -18,44 +21,49 @@ business customers, nor for new customers in their first month (no history). The
 probabilities are not calibrated: do not use them as a forecast of the number of churners.
 
 ## Training data
-CRM export of 5 025 rows (DVC tag `data-v1`); 5 000 customers after removing duplicates,
-validated by the pandera contract (`src/churn/schema.py`). 80 % for training (4 000
-customers), stratified on churn. Churn rate 27.2 %. Features: tenure, monthly and total
+CRM export of 5 025 rows after the price increase (DVC tag `data-v2`); 5 000 customers after
+removing duplicates, validated by the pandera contract (`src/churn/schema.py`). 80 % for
+training (4 000 customers), stratified on churn. Churn rate 31.1 %. Features: tenure, monthly and total
 charges, contract, payment method, internet service, support calls, senior flag. The
 customer id is never a feature.
 
 ## Evaluation data
-The remaining 20 % (1 000 customers, churn rate 27.3 %), stratified on churn, never used for
-model selection: the choice between algorithms used 5-fold cross-validation on the training
-set (CV ROC AUC 0.8243).
+The remaining 20 % of data-v2 (1 000 customers, churn rate 31.1 %), stratified on churn
+(CV ROC AUC on the training set 0.8763). Also the most recent labelled week, the first week
+after the price increase (`labeled_8.csv`, 600 customers), used to compare v3 with v2 on the
+same customers before promotion.
 
 ## Metrics
 Test set, decision threshold 0.5 (from `reports/metrics.json`):
 
 | Metric | Value |
 |---|---|
-| ROC AUC | 0.8571 |
-| Precision / recall | 0.6976 / 0.5238 |
-| F1 | 0.5983 |
-| Accuracy (baseline "nobody churns": 0.727) | 0.808 |
+| ROC AUC (test set of data-v2) | 0.8714 |
+| ROC AUC on the week after the price increase (600 customers) | 0.8942 (v2: 0.796) |
+| Precision / recall | 0.6961 / 0.6334 |
+| F1 | 0.6633 |
+| Accuracy (baseline "nobody churns": 0.689) | 0.800 |
+
+Promotion: paired bootstrap on week 8, difference +0.0983 ROC AUC, 95 % interval
+[+0.0624, +0.1367], P(v3 better) = 1.0.
 
 Per slice (same test set):
 
 | Slice | Customers | ROC AUC | Precision / recall |
 |---|---|---|---|
-| Seniors | 169 | 0.8440 | 0.75 / 0.55 |
-| Others | 831 | 0.8592 | 0.68 / 0.52 |
-| Gap | | -0.015 (tolerance 0.10, tested) | |
+| Seniors | 159 | 0.8801 | 0.65 / 0.74 |
+| Others | 841 | 0.8702 | 0.71 / 0.61 |
+| Gap | | +0.010 (tolerance 0.10, tested) | |
 
 Quality gate of the pipeline: ROC AUC ≥ 0.75. Behavioural tests (`tests/test_model.py`):
 invariance to the customer id, more support calls raise the risk, a two-year contract lowers it.
 
 ## Limitations
-Trained on one export of synthetic data standing in for one year of CRM history; performance
-will degrade if prices, offers or the support process change (drift monitoring is planned
-for Day 4). The senior slice is small (169 customers): its metrics are noisy. The gain over
-version 1 (+0.014 ROC AUC) is small, and has not yet been checked with the paired bootstrap
-(`promote --bootstrap`).
+Trained on one export of synthetic data standing in for the market after the price
+increase; performance will degrade again if prices, offers or the support process change
+(watched by the Prometheus alerts and the weekly drift report, `churn.monitoring`). The
+drift report now uses data-v2 as its reference. The senior slice is small (159 customers):
+its metrics are noisy.
 
 ## Ethical considerations
 Uses the age group (`is_senior`): checked for a performance gap, which is small; the model
